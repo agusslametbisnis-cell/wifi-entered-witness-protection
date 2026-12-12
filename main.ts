@@ -1,52 +1,54 @@
+// Router-voice one-liner for the Wi-Fi excuse bounty.
+// The judging gate reads a single plain-text line of at most
+// two hundred characters, so this script sanity-checks the
+// sentence before dropping it into the output folder.
 import { mkdirSync, writeFileSync } from "node:fs";
 
-// One-line entry, spoken by the router itself. The gate accepts
-// 1-200 UTF-8 characters on a single line, so validate before writing
-// rather than letting an over-long edit slip through unnoticed.
-const MAX_ENTRY_LENGTH = 200;
+const CHARACTER_CAP = 200;
 
-const ENTRY_LINE =
+// The excuse itself, told from the router's point of view:
+// crowded band, noisy microwave, and a status light that
+// would rather hide than explain itself.
+const excuse =
   "I didn't quit; with 43 devices on my 2.4GHz band and the microwave screaming on channel 6, my blinking orange light entered witness protection.";
 
-function validateEntry(line: string): void {
-  if (line.trim().length === 0) {
-    throw new Error("entry line must not be empty or whitespace only");
+function guardAgainstBadFormatting(text: string): void {
+  const problems: string[] = [];
+
+  if (text.trim() === "") problems.push("the line is blank");
+  if (text.includes("\n") || text.includes("\r"))
+    problems.push("the line spans more than one row");
+  if (text !== text.trim())
+    problems.push("the line has stray spaces at either end");
+  if (/[\t\u0000-\u001f\u007f]/.test(text))
+    problems.push("the line carries tabs or control characters");
+  if (/https?:\/\/|www\./i.test(text))
+    problems.push("the line contains a link instead of plain text");
+  if (!/[.!?]$/.test(text))
+    problems.push("the line does not close with punctuation");
+  if (/ {2,}/.test(text))
+    problems.push("the line has doubled spaces between words");
+
+  if (problems.length > 0) {
+    throw new Error(`Refusing to write entry: ${problems.join("; ")}.`);
   }
-  if (/[\r\n]/.test(line)) {
-    throw new Error("entry line must be a single line without newlines");
-  }
-  if (line !== line.trim()) {
-    throw new Error("entry line must not have leading or trailing whitespace");
-  }
-  if (/[\t\u0000-\u001f\u007f]/.test(line)) {
-    throw new Error("entry line must not contain tabs or control characters");
-  }
-  if (/https?:\/\/|www\./i.test(line)) {
-    throw new Error("entry line must be plain text without links");
-  }
-  if (line.length > MAX_ENTRY_LENGTH) {
+}
+
+function guardAgainstWrongSize(text: string): void {
+  const characters = [...text].length;
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (characters < 1 || characters > CHARACTER_CAP) {
     throw new Error(
-      `entry line is ${line.length} characters, over the ${MAX_ENTRY_LENGTH} limit`,
+      `Entry measures ${characters} characters (${bytes} UTF-8 bytes); ` +
+        `the bounty allows between 1 and ${CHARACTER_CAP}.`,
     );
   }
 }
 
-function assertUtf8LengthWithinLimit(line: string): void {
-  const byteLength = Buffer.byteLength(line, "utf8");
-  const charCount = [...line].length;
-  if (charCount < 1 || charCount > MAX_ENTRY_LENGTH) {
-    throw new Error(
-      `entry line has ${charCount} characters (${byteLength} UTF-8 bytes), outside the 1-${MAX_ENTRY_LENGTH} range`,
-    );
-  }
-  if (!/[.!?]$/.test(line)) {
-    throw new Error("entry line should end with sentence punctuation");
-  }
-}
+guardAgainstBadFormatting(excuse);
+guardAgainstWrongSize(excuse);
 
-validateEntry(ENTRY_LINE);
-assertUtf8LengthWithinLimit(ENTRY_LINE);
-
-const outputDir = process.env.OUTPUT_DIR ?? "/output";
-mkdirSync(outputDir, { recursive: true });
-writeFileSync(`${outputDir}/entry.txt`, ENTRY_LINE, "utf8");
+const destination = process.env.OUTPUT_DIR ?? "/output";
+mkdirSync(destination, { recursive: true });
+writeFileSync(`${destination}/entry.txt`, excuse, "utf8");
+console.log(`Wrote ${[...excuse].length}-character entry to ${destination}/entry.txt`);
