@@ -15,6 +15,15 @@ function validateEntry(line: string): void {
   if (/[\r\n]/.test(line)) {
     throw new Error("entry line must be a single line without newlines");
   }
+  if (line !== line.trim()) {
+    throw new Error("entry line must not have leading or trailing whitespace");
+  }
+  if (/[\t\u0000-\u001f\u007f]/.test(line)) {
+    throw new Error("entry line must not contain tabs or control characters");
+  }
+  if (/https?:\/\/|www\./i.test(line)) {
+    throw new Error("entry line must be plain text without links");
+  }
   if (line.length > MAX_ENTRY_LENGTH) {
     throw new Error(
       `entry line is ${line.length} characters, over the ${MAX_ENTRY_LENGTH} limit`,
@@ -22,7 +31,21 @@ function validateEntry(line: string): void {
   }
 }
 
+function assertUtf8LengthWithinLimit(line: string): void {
+  const byteLength = Buffer.byteLength(line, "utf8");
+  const charCount = [...line].length;
+  if (charCount < 1 || charCount > MAX_ENTRY_LENGTH) {
+    throw new Error(
+      `entry line has ${charCount} characters (${byteLength} UTF-8 bytes), outside the 1-${MAX_ENTRY_LENGTH} range`,
+    );
+  }
+  if (!/[.!?]$/.test(line)) {
+    throw new Error("entry line should end with sentence punctuation");
+  }
+}
+
 validateEntry(ENTRY_LINE);
+assertUtf8LengthWithinLimit(ENTRY_LINE);
 
 const outputDir = process.env.OUTPUT_DIR ?? "/output";
 mkdirSync(outputDir, { recursive: true });
